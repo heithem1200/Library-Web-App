@@ -1,0 +1,28 @@
+services:
+  mongo:
+    image: mongo:7
+    container_name: library-mongo
+    volumes:
+      - mongo-data:/data/db
+
+  backend:
+    build: ./server
+    container_name: library-backend
+    environment:
+      MONGO_URL: mongodb://mongo:27017/library
+    ports:
+      - "8001:8001"
+    depends_on:
+      - mongo
+    restart: on-failure
+
+  frontend:
+    build: ./client
+    container_name: library-frontend
+    ports:
+      - "3001:80"
+    depends_on:
+      - backend
+
+volumes:
+  mongo-data:
