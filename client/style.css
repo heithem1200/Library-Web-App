@@ -98,3 +98,10 @@ button.delete {
 #empty {
   color: #888;
 }
+
+footer {
+  text-align: center;
+  color: #888;
+  font-size: 13px;
+  margin-top: 24px;
+}
