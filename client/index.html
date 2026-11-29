@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gestion de Bibliothèque</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="card">
+    <h1>Gestion de Bibliothèque</h1>
+    <form id="book-form">
+      <input id="title" type="text" placeholder="Titre du livre" autocomplete="off" required>
+      <input id="author" type="text" placeholder="Auteur" autocomplete="off" required>
+      <button type="submit">Ajouter</button>
+    </form>
+    <p id="stats"></p>
+    <ul id="book-list"></ul>
+    <p id="empty">Aucun livre pour le moment.</p>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

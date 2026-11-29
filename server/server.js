@@ -1,0 +1,59 @@
+const express = require('express');
+const mongoose = require('mongoose');
+
+const PORT = process.env.PORT || 8001;
+const MONGO_URL = process.env.MONGO_URL || 'mongodb://localhost:27017/library';
+
+const Book = mongoose.model('Book', new mongoose.Schema({
+  title: { type: String, required: true },
+  author: { type: String, required: true },
+  available: { type: Boolean, default: true }
+}));
+
+const app = express();
+app.use(express.json());
+
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'ok' });
+});
+
+app.get('/api/books', async (req, res) => {
+  const books = await Book.find().sort({ _id: -1 });
+  res.json(books);
+});
+
+app.post('/api/books', async (req, res) => {
+  const title = (req.body.title || '').trim();
+  const author = (req.body.author || '').trim();
+  if (!title || !author) {
+    return res.status(400).json({ error: 'title and author are required' });
+  }
+  const book = await Book.create({ title, author });
+  res.status(201).json(book);
+});
+
+app.put('/api/books/:id', async (req, res) => {
+  const book = await Book.findByIdAndUpdate(
+    req.params.id,
+    { available: Boolean(req.body.available) },
+    { returnDocument: 'after' }
+  );
+  if (!book) {
+    return res.status(404).json({ error: 'book not found' });
+  }
+  res.json(book);
+});
+
+app.delete('/api/books/:id', async (req, res) => {
+  await Book.findByIdAndDelete(req.params.id);
+  res.status(204).end();
+});
+
+mongoose.connect(MONGO_URL)
+  .then(() => {
+    app.listen(PORT, () => console.log(`Backend running on port ${PORT}`));
+  })
+  .catch((err) => {
+    console.error(err.message);
+    process.exit(1);
+  });
