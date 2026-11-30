@@ -6,6 +6,7 @@ const authorInput = document.getElementById('author');
 const list = document.getElementById('book-list');
 const empty = document.getElementById('empty');
 const stats = document.getElementById('stats');
+const version = document.getElementById('version');
 
 async function loadBooks() {
   const res = await fetch(API_URL);
@@ -54,6 +55,7 @@ async function addBook(title, author) {
     body: JSON.stringify({ title, author })
   });
   loadBooks();
+loadVersion();
 }
 
 async function updateBook(id, available) {
@@ -63,11 +65,20 @@ async function updateBook(id, available) {
     body: JSON.stringify({ available })
   });
   loadBooks();
+loadVersion();
 }
 
 async function deleteBook(id) {
   await fetch(`${API_URL}/${id}`, { method: 'DELETE' });
   loadBooks();
+loadVersion();
+}
+
+async function loadVersion() {
+  const res = await fetch('/api/health');
+  if (!res.ok) return;
+  const info = await res.json();
+  version.textContent = ` · Version ${info.version} · Node ${info.node}`;
 }
 
 form.addEventListener('submit', (e) => {
@@ -81,3 +92,4 @@ form.addEventListener('submit', (e) => {
 });
 
 loadBooks();
+loadVersion();

@@ -1,28 +1,38 @@
 services:
   mongo:
     image: mongo:7
-    container_name: library-mongo
     volumes:
       - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
   backend:
-    build: ./server
-    container_name: library-backend
+    build:
+      context: ./server
+      args:
+        NODE_VERSION: ${NODE_VERSION:-22}
+        APP_VERSION: ${APP_VERSION:-dev}
+    image: library-backend:${BACKEND_TAG:-latest}
     environment:
       MONGO_URL: mongodb://mongo:27017/library
     ports:
-      - "8001:8001"
+      - "${API_PORT:-8001}:8001"
     depends_on:
-      - mongo
+      mongo:
+        condition: service_healthy
     restart: on-failure
 
   frontend:
     build: ./client
-    container_name: library-frontend
+    image: library-frontend:${FRONTEND_TAG:-latest}
     ports:
-      - "3001:80"
+      - "${FRONT_PORT:-3001}:80"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
 
 volumes:
   mongo-data:

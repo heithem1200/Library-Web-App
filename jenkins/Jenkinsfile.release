@@ -1,0 +1,171 @@
+def stack(String node, String command) {
+    withEnv([
+        "BACKEND_TAG=${env.IMAGE_TAG}-node${node}",
+        "FRONTEND_TAG=${env.IMAGE_TAG}",
+        "FRONT_PORT=${env.FRONT_PREFIX}${node}",
+        "API_PORT=${env.API_PREFIX}${node}"
+    ]) {
+        sh "docker compose -p ${env.STACK}-node${node} ${command}"
+    }
+}
+
+pipeline {
+    agent any
+
+    options {
+        skipDefaultCheckout()
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+        timeout(time: 20, unit: 'MINUTES')
+    }
+
+    triggers {
+        pollSCM('H/2 * * * *')
+    }
+
+    environment {
+        PATH = "/opt/homebrew/bin:/usr/local/bin:${env.PATH}"
+        STACK = 'library-release'
+        FRONT_PREFIX = '33'
+        API_PREFIX = '83'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                echo '===== [1/7] CHECKOUT : tag de version ====='
+                checkout scm
+                script {
+                    def tag = sh(script: "git describe --tags --exact-match --match 'v*.*.*' HEAD", returnStdout: true).trim()
+                    if (!(tag ==~ /v\d+\.\d+\.\d+/)) {
+                        error "Tag ${tag} invalide : format attendu vX.Y.Z"
+                    }
+                    env.VERSION = tag.substring(1)
+                    env.IMAGE_TAG = env.VERSION
+                    env.APP_VERSION = env.VERSION
+                }
+                sh '''
+                    git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+                    git merge-base --is-ancestor HEAD origin/main
+                    git log -1 --format="Tag v$VERSION -> commit %h : %s (%an)"
+                '''
+            }
+        }
+
+        stage('Setup') {
+            steps {
+                echo '===== [2/7] SETUP : outils et environnement propre ====='
+                sh '''
+                    docker --version
+                    docker compose version
+                    rm -rf reports dist
+                    mkdir -p reports/logs dist
+                '''
+                stack('22', 'down -v --remove-orphans')
+                stack('24', 'down -v --remove-orphans')
+                echo "Version construite : ${env.APP_VERSION}"
+            }
+        }
+
+        stage('Build') {
+            parallel {
+                stage('Backend Node 22') {
+                    steps {
+                        sh '''set -o pipefail
+                            docker build --pull --no-cache --build-arg NODE_VERSION=22 --build-arg APP_VERSION="$APP_VERSION" \
+                              -t "library-backend:$IMAGE_TAG-node22" server 2>&1 | tee reports/logs/build-backend-node22.log'''
+                    }
+                }
+                stage('Backend Node 24') {
+                    steps {
+                        sh '''set -o pipefail
+                            docker build --pull --no-cache --build-arg NODE_VERSION=24 --build-arg APP_VERSION="$APP_VERSION" \
+                              -t "library-backend:$IMAGE_TAG-node24" server 2>&1 | tee reports/logs/build-backend-node24.log'''
+                    }
+                }
+                stage('Frontend') {
+                    steps {
+                        sh '''set -o pipefail
+                            docker build --pull --no-cache -t "library-frontend:$IMAGE_TAG" client 2>&1 | tee reports/logs/build-frontend.log'''
+                    }
+                }
+            }
+        }
+
+        stage('Run (Docker)') {
+            parallel {
+                stage('Stack Node 22') {
+                    steps {
+                        stack('22', 'up -d --no-build --wait --wait-timeout 120')
+                        stack('22', 'ps')
+                    }
+                }
+                stage('Stack Node 24') {
+                    steps {
+                        stack('24', 'up -d --no-build --wait --wait-timeout 120')
+                        stack('24', 'ps')
+                    }
+                }
+            }
+        }
+
+        stage('Smoke Test') {
+            parallel {
+                stage('Smoke Node 22') {
+                    steps {
+                        sh "scripts/smoke.sh http://localhost:${FRONT_PREFIX}22 node22 ${APP_VERSION} 22"
+                    }
+                }
+                stage('Smoke Node 24') {
+                    steps {
+                        sh "scripts/smoke.sh http://localhost:${FRONT_PREFIX}24 node24 ${APP_VERSION} 24"
+                    }
+                }
+            }
+        }
+
+        stage('Archive Artifacts') {
+            steps {
+                echo "===== [6/7] ARCHIVE : livrables de la version ${env.VERSION} ====="
+                stack('22', 'logs --no-color > reports/logs/run-node22.log')
+                stack('24', 'logs --no-color > reports/logs/run-node24.log')
+                sh '''set -o pipefail
+                    docker tag "library-backend:$VERSION-node22" "library-backend:$VERSION"
+                    docker image ls --format "{{.Repository}}:{{.Tag}}  {{.Size}}" | grep ":$VERSION" > reports/images.txt
+                    docker save "library-backend:$VERSION" | gzip > "dist/library-backend-$VERSION.tar.gz"
+                    docker save "library-frontend:$VERSION" | gzip > "dist/library-frontend-$VERSION.tar.gz"
+                    git archive --format=tar.gz --prefix="library-web-app-$VERSION/" -o "dist/library-web-app-$VERSION-src.tar.gz" HEAD
+                    PREV=$(git describe --tags --abbrev=0 --match 'v*.*.*' HEAD^ 2>/dev/null || true)
+                    { echo "Library Web App $VERSION"; echo; git log --no-merges --format='- %s (%h)' ${PREV:+$PREV..}HEAD; } > dist/release-notes.txt
+                    cd dist && shasum -a 256 *.tar.gz > SHA256SUMS
+                '''
+                junit 'reports/smoke-*.xml'
+                archiveArtifacts artifacts: 'reports/**, dist/**', fingerprint: true
+            }
+        }
+
+        stage('Cleanup') {
+            steps {
+                echo '===== [7/7] CLEANUP : arret des conteneurs, images versionnees conservees ====='
+                stack('22', 'down -v --remove-orphans')
+                stack('24', 'down -v --remove-orphans')
+                sh 'docker image prune -f'
+            }
+        }
+    }
+
+    post {
+        failure {
+            stack('22', 'logs --no-color > reports/logs/run-node22.log || true')
+            stack('24', 'logs --no-color > reports/logs/run-node24.log || true')
+            junit allowEmptyResults: true, testResults: 'reports/smoke-*.xml'
+            archiveArtifacts artifacts: 'reports/**', allowEmptyArchive: true
+            stack('22', 'down -v --remove-orphans')
+            stack('24', 'down -v --remove-orphans')
+        }
+        always {
+            sh "scripts/pipeline-report.sh ${currentBuild.currentResult}"
+            archiveArtifacts artifacts: 'reports/pipeline-report.txt', allowEmptyArchive: true
+        }
+    }
+}
