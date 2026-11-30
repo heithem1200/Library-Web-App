@@ -5,9 +5,11 @@ services:
       - mongo-data:/data/db
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
-      interval: 5s
+      interval: 10s
       timeout: 5s
-      retries: 20
+      start_period: 30s
+      start_interval: 1s
+      retries: 3
 
   backend:
     build:
