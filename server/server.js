@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 
 const PORT = process.env.PORT || 8001;
 const MONGO_URL = process.env.MONGO_URL || 'mongodb://localhost:27017/library';
+const APP_VERSION = process.env.APP_VERSION || 'dev';
 
 const Book = mongoose.model('Book', new mongoose.Schema({
   title: { type: String, required: true },
@@ -14,7 +15,13 @@ const app = express();
 app.use(express.json());
 
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok' });
+  const dbUp = mongoose.connection.readyState === 1;
+  res.status(dbUp ? 200 : 503).json({
+    status: dbUp ? 'ok' : 'error',
+    version: APP_VERSION,
+    node: process.version,
+    database: dbUp ? 'up' : 'down'
+  });
 });
 
 app.get('/api/books', async (req, res) => {
@@ -51,7 +58,7 @@ app.delete('/api/books/:id', async (req, res) => {
 
 mongoose.connect(MONGO_URL)
   .then(() => {
-    app.listen(PORT, () => console.log(`Backend running on port ${PORT}`));
+    app.listen(PORT, () => console.log(`Backend ${APP_VERSION} running on port ${PORT} (Node ${process.version})`));
   })
   .catch((err) => {
     console.error(err.message);
