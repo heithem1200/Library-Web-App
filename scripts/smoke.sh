@@ -63,7 +63,8 @@ if [ -n "$EXPECTED_NODE" ]; then
   record "Runtime Node.js" $? "attendu v$EXPECTED_NODE.x, obtenu $NODE"
 fi
 
-TITLE="Livre smoke $LABEL $(date +%s)"
+STAMP=$(date +%s)
+TITLE="Livre smoke $LABEL $STAMP"
 call POST /api/books "{\"title\":\"$TITLE\",\"author\":\"Jenkins\"}"
 ID=$(jq -r '._id // empty' "$BODY" 2>/dev/null)
 [ "$CODE" = 201 ] && [ -n "$ID" ]
@@ -72,6 +73,10 @@ record "Ajout d'un livre" $? "POST /api/books -> HTTP $CODE"
 call GET /api/books
 [ "$CODE" = 200 ] && jq -e --arg id "$ID" 'any(.[]; ._id == $id)' "$BODY" >/dev/null
 record "Liste des livres" $? "GET /api/books -> HTTP $CODE"
+
+call GET "/api/books?q=$STAMP"
+[ "$CODE" = 200 ] && jq -e --arg id "$ID" 'any(.[]; ._id == $id)' "$BODY" >/dev/null
+record "Recherche d'un livre" $? "GET /api/books?q=$STAMP -> HTTP $CODE"
 
 call PUT "/api/books/$ID" '{"available":false}'
 [ "$CODE" = 200 ] && [ "$(jq -r .available "$BODY")" = false ]
