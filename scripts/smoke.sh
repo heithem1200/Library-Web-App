@@ -28,11 +28,11 @@ record() {
   esc_detail=$(xml_escape "$detail")
   if [ "$code" -eq 0 ]; then
     PASSED=$((PASSED + 1))
-    printf '[PASSED] %-26s %s\n' "$name" "$detail" | tee -a "$TXT"
+    printf '[PASSED] [%s] %-26s %s\n' "$LABEL" "$name" "$detail" | tee -a "$TXT"
     CASES+="<testcase classname=\"smoke.$LABEL\" name=\"$esc_name\"/>"
   else
     FAILED=$((FAILED + 1))
-    printf '[FAILED] %-26s %s\n' "$name" "$detail" | tee -a "$TXT"
+    printf '[FAILED] [%s] %-26s %s\n' "$LABEL" "$name" "$detail" | tee -a "$TXT"
     CASES+="<testcase classname=\"smoke.$LABEL\" name=\"$esc_name\"><failure message=\"$esc_detail\"/></testcase>"
   fi
 }
