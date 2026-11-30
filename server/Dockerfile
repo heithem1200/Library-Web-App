@@ -16,6 +16,6 @@ LABEL org.opencontainers.image.title="library-backend" \
       org.opencontainers.image.version="${APP_VERSION}"
 USER node
 EXPOSE 8001
-HEALTHCHECK --interval=5s --timeout=3s --start-period=5s --retries=12 \
+HEALTHCHECK --interval=10s --timeout=3s --start-period=30s --start-interval=1s --retries=3 \
   CMD wget -qO /dev/null http://127.0.0.1:8001/api/health || exit 1
 CMD ["node", "server.js"]
