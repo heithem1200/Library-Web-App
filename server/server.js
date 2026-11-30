@@ -58,7 +58,10 @@ app.delete('/api/books/:id', async (req, res) => {
 
 mongoose.connect(MONGO_URL)
   .then(() => {
-    app.listen(PORT, () => console.log(`Backend ${APP_VERSION} running on port ${PORT} (Node ${process.version})`));
+    const server = app.listen(PORT, () => console.log(`Backend ${APP_VERSION} running on port ${PORT} (Node ${process.version})`));
+    process.on('SIGTERM', () => {
+      server.close(() => mongoose.disconnect().then(() => process.exit(0)));
+    });
   })
   .catch((err) => {
     console.error(err.message);
