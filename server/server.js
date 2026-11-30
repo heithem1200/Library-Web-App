@@ -24,8 +24,15 @@ app.get('/api/health', (req, res) => {
   });
 });
 
+function escapeRegex(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 app.get('/api/books', async (req, res) => {
-  const books = await Book.find().sort({ _id: -1 });
+  const q = (req.query.q || '').trim();
+  const pattern = new RegExp(escapeRegex(q), 'i');
+  const filter = q ? { $or: [{ title: pattern }, { author: pattern }] } : {};
+  const books = await Book.find(filter).sort({ _id: -1 });
   res.json(books);
 });
 

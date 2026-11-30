@@ -2,7 +2,7 @@
 
 Application web simple de gestion de bibliothèque, utilisée pour mettre en place une chaîne CI/CD avec **Git/GitHub**, **Docker** et **Jenkins**.
 
-Fonctionnalités : ajouter un livre (titre, auteur), le marquer comme emprunté ou disponible, le supprimer.
+Fonctionnalités : ajouter un livre (titre, auteur), rechercher par titre ou auteur, le marquer comme emprunté ou disponible, le supprimer.
 
 | Service  | Image                 | Technologie                  | Port local |
 |----------|-----------------------|------------------------------|------------|
@@ -32,7 +32,7 @@ docker compose up -d --build --wait
 
 Ouvrir http://localhost:3001. Arrêter avec `docker compose down`.
 
-API : `GET /api/health`, `GET /api/books`, `POST /api/books`, `PUT /api/books/:id`, `DELETE /api/books/:id`.
+API : `GET /api/health`, `GET /api/books` (`?q=` pour rechercher), `POST /api/books`, `PUT /api/books/:id`, `DELETE /api/books/:id`.
 
 Variables utiles : `NODE_VERSION` (22 par défaut), `APP_VERSION`, `FRONT_PORT`, `API_PORT`.
 
