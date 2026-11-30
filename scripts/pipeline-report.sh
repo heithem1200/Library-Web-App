@@ -23,22 +23,15 @@ CAUSE=$(curl -s "${BUILD_URL}api/json?tree=actions%5Bcauses%5BshortDescription%5
   echo
   echo "STATUT DES STAGES"
   echo "-----------------"
-  curl -s "${BUILD_URL}wfapi/describe" | jq -r '
-    def branch: test("^(Backend Node [0-9]+|Frontend|Stack Node [0-9]+|Smoke Node [0-9]+)$");
-    def verdict: if . == "SUCCESS" then "PASSED"
-               elif . == "NOT_EXECUTED" then "SKIPPED"
-               elif . == "IN_PROGRESS" then "RUNNING"
-               else "FAILED" end;
-    [.stages[] | select(.name | startswith("Declarative") | not)] as $s
-    | range(0; $s | length) as $i
-    | $s[$i] as $st
-    | ($st.name | branch) as $child
-    | (($child | not) and $i + 1 < ($s | length) and ($s[$i + 1].name | branch)) as $parent
-    | [
-        (if $child then "  - " + $st.name else $st.name end),
-        ($st.status | verdict),
-        (if $parent then "parallele" else (($st.durationMillis / 1000 | floor | tostring) + " s") end)
-      ] | @tsv' \
+  curl -s "${BUILD_URL}stages/tree" | jq -r '
+    def verdict: if . == "success" then "PASSED"
+                 elif . == "failure" then "FAILED"
+                 elif . == "skipped" or . == "not_built" then "SKIPPED"
+                 else ascii_upcase end;
+    def secs: ((. // 0) / 1000 | floor | tostring) + " s";
+    .data.stages[] | select(.name != "Post Actions")
+    | ([.name, (.state | verdict), (.totalDurationMillis | secs)] | @tsv),
+      (.children[]? | ["  - " + .name, (.state | verdict), (.totalDurationMillis | secs)] | @tsv)' \
     | while IFS=$'\t' read -r name status duration; do
         printf '%-22s %-8s %s\n' "$name" "$status" "$duration"
       done

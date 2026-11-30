@@ -24,8 +24,15 @@ app.get('/api/health', (req, res) => {
   });
 });
 
+function escapeRegex(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 app.get('/api/books', async (req, res) => {
-  const books = await Book.find().sort({ _id: -1 });
+  const q = (req.query.q || '').trim();
+  const pattern = new RegExp(escapeRegex(q), 'i');
+  const filter = q ? { $or: [{ title: pattern }, { author: pattern }] } : {};
+  const books = await Book.find(filter).sort({ _id: -1 });
   res.json(books);
 });
 
@@ -58,7 +65,10 @@ app.delete('/api/books/:id', async (req, res) => {
 
 mongoose.connect(MONGO_URL)
   .then(() => {
-    app.listen(PORT, () => console.log(`Backend ${APP_VERSION} running on port ${PORT} (Node ${process.version})`));
+    const server = app.listen(PORT, () => console.log(`Backend ${APP_VERSION} running on port ${PORT} (Node ${process.version})`));
+    process.on('SIGTERM', () => {
+      server.close(() => mongoose.disconnect().then(() => process.exit(0)));
+    });
   })
   .catch((err) => {
     console.error(err.message);

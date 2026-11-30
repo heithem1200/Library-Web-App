@@ -7,9 +7,11 @@ const list = document.getElementById('book-list');
 const empty = document.getElementById('empty');
 const stats = document.getElementById('stats');
 const version = document.getElementById('version');
+const search = document.getElementById('search');
 
 async function loadBooks() {
-  const res = await fetch(API_URL);
+  const query = search.value.trim();
+  const res = await fetch(query ? `${API_URL}?q=${encodeURIComponent(query)}` : API_URL);
   const books = await res.json();
   list.innerHTML = '';
   empty.hidden = books.length > 0;
@@ -54,7 +56,9 @@ async function addBook(title, author) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ title, author })
   });
-  loadBooks();
+  search.addEventListener('input', () => loadBooks());
+
+loadBooks();
 loadVersion();
 }
 
@@ -64,13 +68,17 @@ async function updateBook(id, available) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ available })
   });
-  loadBooks();
+  search.addEventListener('input', () => loadBooks());
+
+loadBooks();
 loadVersion();
 }
 
 async function deleteBook(id) {
   await fetch(`${API_URL}/${id}`, { method: 'DELETE' });
-  loadBooks();
+  search.addEventListener('input', () => loadBooks());
+
+loadBooks();
 loadVersion();
 }
 
@@ -90,6 +98,8 @@ form.addEventListener('submit', (e) => {
   authorInput.value = '';
   addBook(title, author);
 });
+
+search.addEventListener('input', () => loadBooks());
 
 loadBooks();
 loadVersion();
