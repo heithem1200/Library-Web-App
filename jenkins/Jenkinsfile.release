@@ -49,7 +49,7 @@ pipeline {
                 bat '''
                     @echo off
                     git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main || exit /b 1
-                    rem TEMPORAIRE (test sur fix/jenkins-windows) : git merge-base --is-ancestor HEAD origin/main || exit /b 1
+                    git merge-base --is-ancestor HEAD origin/main || exit /b 1
                     git log -1 "--format=Tag v%VERSION% -> commit %%h : %%s (%%an)"
                 '''
             }
