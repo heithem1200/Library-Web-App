@@ -9,6 +9,13 @@ New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
 $Status = if ($Result -eq 'SUCCESS') { 'PASSED' } else { 'FAILED' }
 
+# Login Jenkins (user + API token), mawjoudin ken el pipeline 3ayet lel script b withCredentials
+$Headers = @{}
+if ($env:JENKINS_USER -and $env:JENKINS_TOKEN) {
+    $pair = $env:JENKINS_USER + ':' + $env:JENKINS_TOKEN
+    $Headers['Authorization'] = 'Basic ' + [Convert]::ToBase64String([System.Text.Encoding]::ASCII.GetBytes($pair))
+}
+
 function Verdict([string]$s) {
     switch ($s) {
         'success'   { 'PASSED' }
@@ -27,7 +34,7 @@ function Secs($ms) {
 # Cause du declenchement
 $Cause = ''
 try {
-    $j = Invoke-RestMethod -UseBasicParsing -TimeoutSec 10 -Uri ($env:BUILD_URL + 'api/json?tree=actions[causes[shortDescription]]')
+    $j = Invoke-RestMethod -UseBasicParsing -TimeoutSec 10 -Headers $Headers -Uri ($env:BUILD_URL + 'api/json?tree=actions[causes[shortDescription]]')
     $Cause = (@($j.actions | ForEach-Object { $_.causes } | ForEach-Object { $_.shortDescription } | Where-Object { $_ }) -join ', ')
 } catch { }
 if (-not $Cause) { $Cause = 'inconnu' }
@@ -53,7 +60,7 @@ $lines.Add('STATUT DES STAGES')
 $lines.Add('-----------------')
 
 try {
-    $tree = Invoke-RestMethod -UseBasicParsing -TimeoutSec 10 -Uri ($env:BUILD_URL + 'stages/tree')
+    $tree = Invoke-RestMethod -UseBasicParsing -TimeoutSec 10 -Headers $Headers -Uri ($env:BUILD_URL + 'stages/tree')
     foreach ($s in $tree.data.stages) {
         if ($s.name -eq 'Post Actions') { continue }
         $lines.Add(('{0,-22} {1,-8} {2}' -f $s.name, (Verdict $s.state), (Secs $s.totalDurationMillis)))

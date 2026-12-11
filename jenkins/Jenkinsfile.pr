@@ -159,8 +159,10 @@ pipeline {
             stack('22', 'down -v --remove-orphans')
             stack('24', 'down -v --remove-orphans')
         }
-        always {
-            bat "powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\pipeline-report.ps1 -Result ${currentBuild.currentResult}"
+                always {
+            withCredentials([usernamePassword(credentialsId: 'jenkins-api-token', usernameVariable: 'JENKINS_USER', passwordVariable: 'JENKINS_TOKEN')]) {
+                bat "powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\pipeline-report.ps1 -Result ${currentBuild.currentResult}"
+            }
             archiveArtifacts artifacts: 'reports/pipeline-report.txt', allowEmptyArchive: true
         }
     }
