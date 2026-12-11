@@ -5,7 +5,7 @@ def stack(String node, String command) {
         "FRONT_PORT=${env.FRONT_PREFIX}${node}",
         "API_PORT=${env.API_PREFIX}${node}"
     ]) {
-        sh "docker compose -p ${env.STACK}-node${node} ${command}"
+        bat "\"%DOCKER%\" compose -p ${env.STACK}-node${node} ${command}"
     }
 }
 
@@ -24,7 +24,9 @@ pipeline {
     }
 
     environment {
-        PATH = "/opt/homebrew/bin:/usr/local/bin:${env.PATH}"
+        DOCKER_CONFIG = 'C:\\Users\\user\\.docker'
+        DOCKER = 'C:\\Users\\user\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe'
+        PATH = "C:\\Users\\user\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin;${env.PATH}"
         STACK = 'library-release'
         FRONT_PREFIX = '33'
         API_PREFIX = '83'
@@ -36,7 +38,7 @@ pipeline {
                 echo '===== [1/7] CHECKOUT : tag de version ====='
                 checkout scm
                 script {
-                    def tag = sh(script: "git describe --tags --exact-match --match 'v*.*.*' HEAD", returnStdout: true).trim()
+                    def tag = bat(script: '@git describe --tags --exact-match --match "v*.*.*" HEAD', returnStdout: true).trim()
                     if (!(tag ==~ /v\d+\.\d+\.\d+/)) {
                         error "Tag ${tag} invalide : format attendu vX.Y.Z"
                     }
@@ -44,10 +46,11 @@ pipeline {
                     env.IMAGE_TAG = env.VERSION
                     env.APP_VERSION = env.VERSION
                 }
-                sh '''
-                    git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
-                    git merge-base --is-ancestor HEAD origin/main
-                    git log -1 --format="Tag v$VERSION -> commit %h : %s (%an)"
+                bat '''
+                    @echo off
+                    git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main || exit /b 1
+                    git merge-base --is-ancestor HEAD origin/main || exit /b 1
+                    git log -1 "--format=Tag v%VERSION% -> commit %%h : %%s (%%an)"
                 '''
             }
         }
@@ -55,11 +58,14 @@ pipeline {
         stage('Setup') {
             steps {
                 echo '===== [2/7] SETUP : outils et environnement propre ====='
-                sh '''
-                    docker --version
-                    docker compose version
-                    rm -rf reports dist
-                    mkdir -p reports/logs dist
+                bat '''
+                    @echo off
+                    "%DOCKER%" --version || exit /b 1
+                    "%DOCKER%" compose version || exit /b 1
+                    if exist reports rmdir /s /q reports
+                    if exist dist rmdir /s /q dist
+                    mkdir reports\\logs
+                    mkdir dist
                 '''
                 stack('22', 'down -v --remove-orphans')
                 stack('24', 'down -v --remove-orphans')
@@ -71,22 +77,32 @@ pipeline {
             parallel {
                 stage('Backend Node 22') {
                     steps {
-                        sh '''set -o pipefail
-                            docker build --pull --no-cache --build-arg NODE_VERSION=22 --build-arg APP_VERSION="$APP_VERSION" \
-                              -t "library-backend:$IMAGE_TAG-node22" server 2>&1 | tee reports/logs/build-backend-node22.log'''
+                        bat '''
+                            "%DOCKER%" build --pull --no-cache --build-arg NODE_VERSION=22 --build-arg APP_VERSION=%APP_VERSION% -t library-backend:%IMAGE_TAG%-node22 server > reports\\logs\\build-backend-node22.log 2>&1
+                            set RC=%ERRORLEVEL%
+                            type reports\\logs\\build-backend-node22.log
+                            exit /b %RC%
+                        '''
                     }
                 }
                 stage('Backend Node 24') {
                     steps {
-                        sh '''set -o pipefail
-                            docker build --pull --no-cache --build-arg NODE_VERSION=24 --build-arg APP_VERSION="$APP_VERSION" \
-                              -t "library-backend:$IMAGE_TAG-node24" server 2>&1 | tee reports/logs/build-backend-node24.log'''
+                        bat '''
+                            "%DOCKER%" build --pull --no-cache --build-arg NODE_VERSION=24 --build-arg APP_VERSION=%APP_VERSION% -t library-backend:%IMAGE_TAG%-node24 server > reports\\logs\\build-backend-node24.log 2>&1
+                            set RC=%ERRORLEVEL%
+                            type reports\\logs\\build-backend-node24.log
+                            exit /b %RC%
+                        '''
                     }
                 }
                 stage('Frontend') {
                     steps {
-                        sh '''set -o pipefail
-                            docker build --pull --no-cache -t "library-frontend:$IMAGE_TAG" client 2>&1 | tee reports/logs/build-frontend.log'''
+                        bat '''
+                            "%DOCKER%" build --pull --no-cache -t library-frontend:%IMAGE_TAG% client > reports\\logs\\build-frontend.log 2>&1
+                            set RC=%ERRORLEVEL%
+                            type reports\\logs\\build-frontend.log
+                            exit /b %RC%
+                        '''
                     }
                 }
             }
@@ -113,12 +129,12 @@ pipeline {
             parallel {
                 stage('Smoke Node 22') {
                     steps {
-                        sh "scripts/smoke.sh http://localhost:${FRONT_PREFIX}22 node22 ${APP_VERSION} 22"
+                        bat "powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\smoke.ps1 -BaseUrl http://localhost:${env.FRONT_PREFIX}22 -Label node22 -ExpectedVersion ${env.APP_VERSION} -ExpectedNode 22"
                     }
                 }
                 stage('Smoke Node 24') {
                     steps {
-                        sh "scripts/smoke.sh http://localhost:${FRONT_PREFIX}24 node24 ${APP_VERSION} 24"
+                        bat "powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\smoke.ps1 -BaseUrl http://localhost:${env.FRONT_PREFIX}24 -Label node24 -ExpectedVersion ${env.APP_VERSION} -ExpectedNode 24"
                     }
                 }
             }
@@ -127,17 +143,29 @@ pipeline {
         stage('Archive Artifacts') {
             steps {
                 echo "===== [6/7] ARCHIVE : livrables de la version ${env.VERSION} ====="
-                stack('22', 'logs --no-color > reports/logs/run-node22.log')
-                stack('24', 'logs --no-color > reports/logs/run-node24.log')
-                sh '''set -o pipefail
-                    docker tag "library-backend:$VERSION-node22" "library-backend:$VERSION"
-                    docker image ls --format "{{.Repository}}:{{.Tag}}  {{.Size}}" | grep ":$VERSION" > reports/images.txt
-                    docker save "library-backend:$VERSION" | gzip > "dist/library-backend-$VERSION.tar.gz"
-                    docker save "library-frontend:$VERSION" | gzip > "dist/library-frontend-$VERSION.tar.gz"
-                    git archive --format=tar.gz --prefix="library-web-app-$VERSION/" -o "dist/library-web-app-$VERSION-src.tar.gz" HEAD
-                    PREV=$(git describe --tags --abbrev=0 --match 'v*.*.*' HEAD^ 2>/dev/null || true)
-                    { echo "Library Web App $VERSION"; echo; git log --no-merges --format='- %s (%h)' ${PREV:+$PREV..}HEAD; } > dist/release-notes.txt
-                    cd dist && shasum -a 256 *.tar.gz > SHA256SUMS
+                stack('22', 'logs --no-color > reports\\logs\\run-node22.log')
+                stack('24', 'logs --no-color > reports\\logs\\run-node24.log')
+                bat '''
+                    @echo off
+                    "%DOCKER%" tag library-backend:%VERSION%-node22 library-backend:%VERSION% || exit /b 1
+                    "%DOCKER%" image ls --format "{{.Repository}}:{{.Tag}}  {{.Size}}" | findstr /C:":%VERSION%" > reports\\images.txt
+                    "%DOCKER%" save -o dist\\library-backend-%VERSION%.tar library-backend:%VERSION% || exit /b 1
+                    "%DOCKER%" save -o dist\\library-frontend-%VERSION%.tar library-frontend:%VERSION% || exit /b 1
+                    git archive --format=zip --prefix=library-web-app-%VERSION%/ -o dist\\library-web-app-%VERSION%-src.zip HEAD || exit /b 1
+                '''
+                script {
+                    def prev = bat(script: '@git describe --tags --abbrev=0 --match "v*.*.*" "HEAD^" 2>nul || exit /b 0', returnStdout: true).trim()
+                    def range = prev ? "${prev}..HEAD" : 'HEAD'
+                    bat """
+                        @echo off
+                        echo Library Web App %VERSION% > dist\\release-notes.txt
+                        echo. >> dist\\release-notes.txt
+                        git log --no-merges "--format=- %%s (%%h)" ${range} >> dist\\release-notes.txt
+                    """
+                }
+                bat '''
+                    @echo off
+                    powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-ChildItem dist -File | Where-Object { $_.Name -ne 'SHA256SUMS' } | ForEach-Object { (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() + '  ' + $_.Name } | Set-Content -Encoding ascii dist\\SHA256SUMS"
                 '''
                 junit 'reports/smoke-*.xml'
                 archiveArtifacts artifacts: 'reports/**, dist/**', fingerprint: true
@@ -149,22 +177,24 @@ pipeline {
                 echo '===== [7/7] CLEANUP : arret des conteneurs, images versionnees conservees ====='
                 stack('22', 'down -v --remove-orphans')
                 stack('24', 'down -v --remove-orphans')
-                sh 'docker image prune -f'
+                bat '"%DOCKER%" image prune -f'
             }
         }
     }
 
     post {
         failure {
-            stack('22', 'logs --no-color > reports/logs/run-node22.log || true')
-            stack('24', 'logs --no-color > reports/logs/run-node24.log || true')
+            stack('22', 'logs --no-color > reports\\logs\\run-node22.log || exit /b 0')
+            stack('24', 'logs --no-color > reports\\logs\\run-node24.log || exit /b 0')
             junit allowEmptyResults: true, testResults: 'reports/smoke-*.xml'
             archiveArtifacts artifacts: 'reports/**', allowEmptyArchive: true
             stack('22', 'down -v --remove-orphans')
             stack('24', 'down -v --remove-orphans')
         }
         always {
-            sh "scripts/pipeline-report.sh ${currentBuild.currentResult}"
+            withCredentials([usernamePassword(credentialsId: 'jenkins-api-token', usernameVariable: 'JENKINS_USER', passwordVariable: 'JENKINS_TOKEN')]) {
+                bat "powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\pipeline-report.ps1 -Result ${currentBuild.currentResult}"
+            }
             archiveArtifacts artifacts: 'reports/pipeline-report.txt', allowEmptyArchive: true
         }
     }
