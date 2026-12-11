@@ -22,6 +22,7 @@ pipeline {
     environment {
         DOCKER_CONFIG = 'C:\\Users\\user\\.docker'
         DOCKER = 'C:\\Users\\user\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe'
+        PATH = "C:\\Users\\user\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin;${env.PATH}"
         IMAGE_TAG = "pr-${env.CHANGE_ID ?: 'local'}"
         STACK = "library-pr-${env.CHANGE_ID ?: 'local'}"
         FRONT_PREFIX = '31'
